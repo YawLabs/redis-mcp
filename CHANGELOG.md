@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-11-29
+
 ### Added
 - **`redis_command` recognises field- and member-level TTL commands.** The hash-field TTL readers `HTTL`, `HPTTL`, `HEXPIRETIME` and `HPEXPIRETIME` (Redis 7.4+, Valkey 9.0+), the set-member TTL readers `STTL`, `SPTTL`, `SEXPIRETIME` and `SPEXPIRETIME` and `BITRANGEINTARRAY` (Redis 8.12) run without `ALLOW_WRITES`; until now the fail-closed gate refused them as unknown. Their setters - `HEXPIRE`, `HPEXPIRE`, `HEXPIREAT`, `HPEXPIREAT`, `HPERSIST`, the 8.0 `HGETDEL` / `HGETEX` / `HSETEX`, and 8.12's `SEXPIRE`, `SPEXPIRE`, `SEXPIREAT`, `SPEXPIREAT` and `SPERSIST` - are now known writes, allowed only with `ALLOW_WRITES=1` like `EXPIRE` and `HSET`. Each is classified from the `command_flags` in redis/redis's `src/commands/*.json` at 8.12.0.
 
