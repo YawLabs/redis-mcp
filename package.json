@@ -61,12 +61,12 @@
     "check:compliance": "node scripts/check-compliance.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.4.12",
+    "@biomejs/biome": "^2.6.9",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@types/node": "^25.6.0",
+    "@types/node": "^25.9.12",
     "@yawlabs/mcp-compliance": "^0.20.4",
     "esbuild": "^0.28.0",
-    "ioredis": "^5.11.0",
+    "ioredis": "^5.11.1",
     "typescript": "^6.0.3",
     "zod": "^4.3.6"
   },
