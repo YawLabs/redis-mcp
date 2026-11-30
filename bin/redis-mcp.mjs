@@ -349,7 +349,10 @@ function runtimePlan({ mode, hostOam, sandbox }) {
  *
  *   - a DSN `isInt` accepts (`6391`, but also `6391 `, `+6391`, `6391.0`) is a
  *     port on ioredis's default host, localhost;
- *   - a DSN starting with `/`, a scheme-less DSN with a pathname
+ *   - a protocol-relative DSN (`//host:6379/2`) is parsed as `redis:` plus the
+ *     DSN, so its pathname is the db number, as it is on `redis://`. ioredis
+ *     reads it so from 5.11.1; up to 5.11.0 it was a unix socket path;
+ *   - any other DSN starting with `/`, a scheme-less DSN with a pathname
  *     (`host:6379/2`), or any DSN with a non-empty `path` in its query string
  *     is a unix socket path to ioredis, not a host;
  *   - a scheme-less DSN (`127.0.0.1:6379`, `:pw@host:6379`, `host`) is parsed
@@ -440,20 +443,21 @@ function netGrant(dsn) {
   if (!Number.isNaN(Number(dsn)) && (asNumber | 0) === asNumber) {
     return pinned("localhost", dsn);
   }
-  if (dsn.startsWith("/")) {
+  const protocolRelative = dsn.startsWith("//");
+  if (dsn.startsWith("/") && !protocolRelative) {
     const q = dsn.indexOf("?");
     return socketPath(q === -1 ? dsn : dsn.slice(0, q));
   }
   const hasScheme = /^rediss?:\/\//i.test(dsn);
   let url;
   try {
-    url = new URL(hasScheme ? dsn : `redis://${dsn}`);
+    url = new URL(hasScheme ? dsn : protocolRelative ? `redis:${dsn}` : `redis://${dsn}`);
   } catch {
     return open("REDIS_URL is not a URL this launcher can parse");
   }
-  // Only a scheme-less DSN's pathname is a socket path; on `redis://` it is
-  // the db number.
-  if (!hasScheme && url.pathname && url.pathname !== "/") return socketPath(url.pathname);
+  // Only a scheme-less DSN's pathname is a socket path; on `redis://` and a
+  // protocol-relative DSN it is the db number.
+  if (!hasScheme && !protocolRelative && url.pathname && url.pathname !== "/") return socketPath(url.pathname);
   // The last value of a query key, or undefined when the key is absent. An
   // empty value stays "", because ioredis keeps it.
   const query = (key) => url.searchParams.getAll(key).at(-1);

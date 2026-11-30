@@ -327,6 +327,7 @@ describe("launcher netGrant()", () => {
       "redis://h?path=/tmp/redis.sock",
       "127.0.0.1:6379?path=/tmp/redis.sock",
       "redis://h?path=/tmp/a.sock&path=/tmp/b.sock",
+      "//h?path=/tmp/redis.sock",
     ];
     for (const dsn of pinned) {
       const client = new Redis(dsn, { lazyConnect: true });
@@ -397,6 +398,12 @@ describe("launcher netGrant()", () => {
       "127.0.0.1:6391\n",
       "127.0.0.1:6379/",
       "redis://h?path=",
+      // Protocol-relative: TCP since ioredis 5.11.1, which reads `//h:p` as
+      // `redis://h:p` (its pathname a db). Up to 5.11.0 it was a socket path.
+      "//service-redis:6379",
+      "//127.0.0.1:6379/4?key=value",
+      "//[::1]:6391",
+      "//h?port=6391",
       "6391",
       "6391 ",
       "6391\n",
