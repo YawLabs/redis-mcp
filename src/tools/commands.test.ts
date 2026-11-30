@@ -52,6 +52,52 @@ describe("classifyCommand: write commands gated by ALLOW_WRITES", () => {
   });
 });
 
+describe("classifyCommand: field- and member-level TTL commands", () => {
+  // Classified from the command_flags in redis/redis src/commands/*.json at
+  // 8.12.0: the TTL readers are READONLY, every setter is WRITE.
+  it("hash-field and set-member TTL reads (and BITRANGEINTARRAY) run without ALLOW_WRITES", () => {
+    for (const cmd of [
+      "HTTL",
+      "HPTTL",
+      "HEXPIRETIME",
+      "HPEXPIRETIME",
+      "STTL",
+      "SPTTL",
+      "SEXPIRETIME",
+      "SPEXPIRETIME",
+      "BITRANGEINTARRAY",
+    ]) {
+      const r = classifyCommand(cmd, false);
+      assert.equal(r.allowed, true, cmd);
+      assert.equal(r.kind, "read", cmd);
+    }
+  });
+
+  it("their setters are known writes: blocked without ALLOW_WRITES, allowed with it", () => {
+    for (const cmd of [
+      "HEXPIRE",
+      "HPEXPIRE",
+      "HEXPIREAT",
+      "HPEXPIREAT",
+      "HPERSIST",
+      "HGETDEL",
+      "HGETEX",
+      "HSETEX",
+      "SEXPIRE",
+      "SPEXPIRE",
+      "SEXPIREAT",
+      "SPEXPIREAT",
+      "SPERSIST",
+    ]) {
+      const off = classifyCommand(cmd, false);
+      assert.equal(off.allowed, false, cmd);
+      assert.equal(off.kind, "write", cmd);
+      assert.match(off.reason, /ALLOW_WRITES/);
+      assert.equal(classifyCommand(cmd, true).allowed, true, cmd);
+    }
+  });
+});
+
 describe("classifyCommand: subcommand-sensitive multi-word commands", () => {
   it("CONFIG GET is read-only, CONFIG SET is a gated write", () => {
     assert.equal(classifyCommand("CONFIG", false, "GET").allowed, true);

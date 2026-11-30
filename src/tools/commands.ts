@@ -50,6 +50,7 @@ export const READONLY_COMMANDS: ReadonlySet<string> = new Set([
   "bitcount",
   "bitpos",
   "getbit",
+  "bitrangeintarray", // Redis 8.12+: set-bit offsets within a range, READONLY
   // hash reads
   "hget",
   "hmget",
@@ -60,6 +61,12 @@ export const READONLY_COMMANDS: ReadonlySet<string> = new Set([
   "hexists",
   "hstrlen",
   "hrandfield",
+  // hash-field TTL reads (Redis 7.4+, Valkey 9.0+): READONLY in the server's
+  // own command table. Their setters (HEXPIRE ...) are in WRITE_COMMANDS.
+  "httl",
+  "hpttl",
+  "hexpiretime",
+  "hpexpiretime",
   // list reads
   "lrange",
   "lindex",
@@ -74,6 +81,11 @@ export const READONLY_COMMANDS: ReadonlySet<string> = new Set([
   "sinter",
   "sunion",
   "sdiff",
+  // set-member TTL reads (Redis 8.12+): READONLY in the server's command table
+  "sttl",
+  "spttl",
+  "sexpiretime",
+  "spexpiretime",
   // sorted-set reads
   "zrange",
   "zrangebyscore",
@@ -183,6 +195,16 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   "hincrby",
   "hincrbyfloat",
   "hdel",
+  // hash-field TTL and the 8.0 HGETDEL/HGETEX/HSETEX: WRITE in the server's
+  // command table (HGETEX can set or clear a field's TTL)
+  "hexpire",
+  "hpexpire",
+  "hexpireat",
+  "hpexpireat",
+  "hpersist",
+  "hgetdel",
+  "hgetex",
+  "hsetex",
   "lpush",
   "rpush",
   "lpushx",
@@ -202,6 +224,12 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   "sinterstore",
   "sunionstore",
   "sdiffstore",
+  // set-member TTL (Redis 8.12+)
+  "sexpire",
+  "spexpire",
+  "sexpireat",
+  "spexpireat",
+  "spersist",
   "zadd",
   "zincrby",
   "zrem",
