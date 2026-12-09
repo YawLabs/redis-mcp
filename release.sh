@@ -16,6 +16,9 @@
 #   - Node.js 20+ and npm installed
 #   - npm authenticated (npm whoami) or NODE_AUTH_TOKEN set
 #   - gh CLI authenticated (or GITHUB_TOKEN set)
+#   - MCP_REGISTRY_TOKEN set to a classic GitHub PAT (ghp_) with read:org,
+#     owned by a YawLabs org Owner (step 7; checked in pre-flight). The gh
+#     CLI's own token is NOT used for the MCP Registry: the registry refuses it.
 # =============================================================================
 
 set -euo pipefail
@@ -36,6 +39,49 @@ step() { echo -e "\n${CYAN}=== [$1/$TOTAL_STEPS] $2 ===${NC}"; }
 info() { echo -e "${GREEN}  [OK] $1${NC}"; }
 warn() { echo -e "${YELLOW}  [!] $1${NC}"; }
 fail() { echo -e "${RED}  [X] $1${NC}"; exit 1; }
+
+# True for the only GitHub token kind that can publish io.github.YawLabs/*:
+# a classic personal access token (ghp_). The registry refuses other kinds at
+# login with a 401 -- "This type of token is not accepted" -- including the
+# gho_ OAuth token `gh auth token` returns after a browser `gh auth login`
+# (aws-mcp v2.7.6's step 7 died on exactly that, after npm and the GitHub
+# release had shipped). A fine-grained github_pat_ token logs in, but cannot
+# be relied on to read org roles, and the interactive `mcp-publisher login
+# github` device flow cannot read them at all: its session publishes only
+# io.github.<user>/*, and an org namespace gets a 403. So the classic PAT
+# with read:org it is. The registry started refusing gho_ on 2026-12-06
+# (GHSA-gffq-g4jm-4rph, upstream 37538c7 "Tighten GitHub token validation").
+registry_token_accepted() {
+  case "$1" in
+    ghp_*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# ---- MCP Registry credential (step 7) ----
+# Checked in pre-flight, so a credential the registry will refuse stops the
+# run before anything ships, and again at step 7, which re-reads
+# MCP_REGISTRY_TOKEN rather than carrying the pre-flight result over.
+#
+# The only route this script supports is MCP_REGISTRY_TOKEN set to a classic
+# PAT (ghp_) with read:org, owned by a YawLabs org Owner (see
+# registry_token_accepted for why nothing else works). There is deliberately
+# no `gh auth token` fallback any more: gh's token is a gho_ OAuth token after
+# a browser login, which the registry refuses.
+# Sets MCP_REGISTRY_LOGIN_TOKEN; MCP_REGISTRY_TOKEN itself is never rewritten.
+resolve_registry_auth() {
+  MCP_REGISTRY_LOGIN_TOKEN="${MCP_REGISTRY_TOKEN:-}"
+  local routes="Publishing io.github.YawLabs/* needs 'mcp-publisher login github -token <classic PAT with the read:org scope>': set MCP_REGISTRY_TOKEN to a classic personal access token (ghp_) with read:org, owned by a YawLabs org Owner. The interactive 'mcp-publisher login github' cannot read org roles, and a gho_ token from 'gh auth token' is refused."
+  if [ -z "$MCP_REGISTRY_LOGIN_TOKEN" ]; then
+    fail "MCP_REGISTRY_TOKEN is unset. ${routes}"
+  fi
+  if ! registry_token_accepted "$MCP_REGISTRY_LOGIN_TOKEN"; then
+    local kind="an unrecognized"
+    # Only a short lowercase prefix is ever printed -- never the token itself.
+    [[ "$MCP_REGISTRY_LOGIN_TOKEN" =~ ^([a-z]{2,4}|github_pat)_ ]] && kind="a ${BASH_REMATCH[1]}_"
+    fail "MCP_REGISTRY_TOKEN is ${kind} token, not a classic PAT (ghp_). ${routes}"
+  fi
+}
 
 # True when npm itself serves @yawlabs/redis-mcp@${VERSION}: a 200 from the
 # per-version document, the exact URL the MCP Registry's validator fetches. NOT
@@ -277,6 +323,13 @@ cd "$SCRIPT_DIR"
 
 command -v node >/dev/null || fail "node not installed"
 command -v npm >/dev/null  || fail "npm not installed"
+
+# The step 7 credential, checked before anything is committed, pushed or
+# published (see resolve_registry_auth above).
+if [ -f server.json ]; then
+  resolve_registry_auth
+  info "MCP Registry: MCP_REGISTRY_TOKEN is a classic PAT"
+fi
 
 CURRENT_VERSION=$(node -p "require('./package.json').version")
 RESUMING=false
@@ -870,14 +923,13 @@ else
   # to a YawLabs org Owner (read:org lets it read them; so do repo, user,
   # write:org and admin:org). It enforces the grant only at publish: a token
   # that cannot read the roles still logs in, and the publish gets a 403.
-  # Fall back to gh CLI's session token if MCP_REGISTRY_TOKEN is unset --
-  # gh auth login (admin:org or read:org scope) covers the namespace claim.
-  : "${MCP_REGISTRY_TOKEN:=$(gh auth token 2>/dev/null || true)}"
-  if [ -z "${MCP_REGISTRY_TOKEN:-}" ]; then
-    fail "MCP_REGISTRY_TOKEN unset -- set it to a GitHub PAT with read:org for YawLabs (or run '$MP login github' once interactively to cache the session)."
-  fi
-  mcp_bounded "$MP" login github -token "$MCP_REGISTRY_TOKEN" >/dev/null \
-    || mcp_login_fail "mcp-publisher login failed -- its output is above. A 401 there is the registry refusing the token exchange: most often MCP_REGISTRY_TOKEN, or the gh CLI token it fell back to, is invalid or expired, though the registry answers 401 when GitHub's own API fails too. A 429, a 5xx or a connection error is the registry or the network. npm + GitHub release succeeded: retry the step (re-run the script) once the cause is fixed."
+  #
+  # MCP_REGISTRY_TOKEN is checked again here, at the step boundary, by the
+  # same resolve_registry_auth pre-flight ran: a classic PAT (ghp_) or a stop.
+  # The token is never echoed or logged (the login's stdout goes to /dev/null).
+  resolve_registry_auth
+  mcp_bounded "$MP" login github -token "$MCP_REGISTRY_LOGIN_TOKEN" >/dev/null \
+    || mcp_login_fail "mcp-publisher login failed -- its output is above. A 401 there is the registry refusing the token exchange: MCP_REGISTRY_TOKEN is invalid, expired or revoked, though the registry answers 401 when GitHub's own API fails too. A 429, a 5xx or a connection error is the registry or the network. npm + GitHub release succeeded: retry the step (re-run the script) once the cause is fixed."
   # Up to four attempts, 30 s, 60 s, then 90 s apart, and ONLY for the
   # shape waiting cures. The npm gate above reads npm from THIS machine's
   # CDN edge, so it can go green while the MCP Registry's own read still
@@ -990,7 +1042,7 @@ else
     # before its 504 arrives, so the waits plus four slow attempts can outlast
     # the token the login above issued -- and an expired token is a 401 that
     # fails the step.
-    mcp_bounded "$MP" login github -token "${MCP_REGISTRY_TOKEN:-}" >/dev/null \
+    mcp_bounded "$MP" login github -token "$MCP_REGISTRY_LOGIN_TOKEN" >/dev/null \
       || warn "mcp-publisher login refresh failed -- the next attempt may be refused as unauthorized"
     MCP_ATTEMPT=$((MCP_ATTEMPT + 1))
   done
