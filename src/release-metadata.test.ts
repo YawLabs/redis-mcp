@@ -268,7 +268,7 @@ describe("release.sh resume after the tag is pushed", () => {
     );
     assert.ok(
       body.indexOf("release_tag_pushed_at_head") < body.indexOf("git merge-base --is-ancestor origin/main HEAD"),
-      "the resume exception is checked after the plain ancestry check",
+      "the resume exception must be checked before the plain ancestry check",
     );
     const tagFn = shellFunction(releaseSh, "release_tag_pushed_at_head");
     assert.match(tagFn, /git ls-remote --tags origin "refs\/tags\/v\$\{VERSION\}"/);
