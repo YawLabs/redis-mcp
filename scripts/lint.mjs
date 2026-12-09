@@ -30,10 +30,9 @@
  * install below passes `--force` for that reason and `--no-save` so the
  * workaround never leaks into package.json.
  *
- * Why it matters here specifically: this repo has no .github/workflows and
- * GitHub Actions is disabled on it, so there is no runner to arbitrate
- * formatting later. `release.sh` has a CI-mode branch, but no workflow exists
- * to run it; the workstation run is what publishes. Whatever this script
+ * Why it matters here specifically: this repo has no CI, so there is no
+ * runner to arbitrate formatting later; the workstation run of `release.sh`
+ * is what publishes. Whatever this script
  * reports is the ONLY lint signal that exists before `release.sh` publishes to
  * npm.
  *

@@ -161,8 +161,8 @@ describe("release.sh MCP Registry calls", () => {
   // token: mcp_login_fail says so, where a bare fail would blame the token.
   it("fails a first login through mcp_login_fail", () => {
     assert.match(releaseSh, /^mcp_login_fail\(\) \{$/m);
-    assert.match(releaseSh, /mcp_login_fail "mcp-publisher (OIDC )?login failed/);
-    assert.doesNotMatch(releaseSh, /\bfail "mcp-publisher (OIDC )?login failed/);
+    assert.match(releaseSh, /mcp_login_fail "mcp-publisher login failed/);
+    assert.doesNotMatch(releaseSh, /\bfail "mcp-publisher login failed/);
     // The registry decides the namespace grant at login but refuses only at
     // publish, so a login failure that names a token scope blames something
     // that cannot cause it.
@@ -236,6 +236,24 @@ describe("release.sh MCP Registry calls", () => {
   });
 });
 
+describe("release.sh has no CI mode", () => {
+  // The repo has no CI and never will: the workstation run publishes. A CI
+  // branch that nothing exercises only hides drift, so none may come back.
+  it("carries no IS_CI, GitHub Actions workflow, OIDC or provenance path", () => {
+    const releaseSh = readFileSync(resolve(repoRoot, "release.sh"), "utf-8");
+    for (const leftover of [
+      /IS_CI/,
+      /GITHUB_REF_NAME/,
+      /release\.yml/,
+      /gh run (list|watch)/,
+      /--provenance/,
+      /OIDC/i,
+    ]) {
+      assert.doesNotMatch(releaseSh, leftover);
+    }
+  });
+});
+
 describe("release.sh resume after the tag is pushed", () => {
   const releaseSh = readFileSync(resolve(repoRoot, "release.sh"), "utf-8");
 
@@ -261,7 +279,7 @@ describe("release.sh resume after the tag is pushed", () => {
     const step4 = releaseSh.slice(releaseSh.indexOf('step 4 "Commit, tag, and push"'), releaseSh.indexOf('step 5 "'));
     assert.match(
       step4,
-      / && release_tag_pushed_at_head && git merge-base --is-ancestor HEAD origin\/main; then\n {4}info "[^"]*nothing to push"\n {2}else\n {4}git push origin main --follow-tags\n/,
+      / && release_tag_pushed_at_head && git merge-base --is-ancestor HEAD origin\/main; then\n {2}info "[^"]*nothing to push"\nelse\n {2}git push origin main --follow-tags\n/,
     );
   });
 
