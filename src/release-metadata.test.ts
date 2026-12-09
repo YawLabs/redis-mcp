@@ -236,6 +236,98 @@ describe("release.sh MCP Registry calls", () => {
   });
 });
 
+describe("release.sh resume after the tag is pushed", () => {
+  const releaseSh = readFileSync(resolve(repoRoot, "release.sh"), "utf-8");
+
+  it("needs only origin/main to contain HEAD when the tag is already on origin at HEAD, and skips the push", () => {
+    // origin/main moving past the release commit would make a plain "HEAD
+    // contains origin/main" check fail, and pulling moves HEAD off the tag, so
+    // such a resume could not run at all.
+    const body = shellFunction(releaseSh, "assert_up_to_date_with_origin");
+    assert.match(
+      body,
+      /if release_tag_pushed_at_head; then\n {4}if ! git merge-base --is-ancestor HEAD origin\/main; then/,
+    );
+    assert.ok(
+      body.indexOf("release_tag_pushed_at_head") < body.indexOf("git merge-base --is-ancestor origin/main HEAD"),
+      "the resume exception is checked after the plain ancestry check",
+    );
+    const tagFn = shellFunction(releaseSh, "release_tag_pushed_at_head");
+    assert.match(tagFn, /git ls-remote --tags origin "refs\/tags\/v\$\{VERSION\}"/);
+    // Called in pre-flight, before step 1.
+    const call = releaseSh.indexOf("\nassert_up_to_date_with_origin\n");
+    assert.ok(call !== -1 && call < releaseSh.indexOf('step 1 "Lint"'), "not called in pre-flight");
+    // Step 4 skips the push in exactly that case.
+    const step4 = releaseSh.slice(releaseSh.indexOf('step 4 "Commit, tag, and push"'), releaseSh.indexOf('step 5 "'));
+    assert.match(
+      step4,
+      / && release_tag_pushed_at_head && git merge-base --is-ancestor HEAD origin\/main; then\n {4}info "[^"]*nothing to push"\n {2}else\n {4}git push origin main --follow-tags\n/,
+    );
+  });
+
+  it("release_tag_pushed_at_head and assert_up_to_date_with_origin, against a real origin", (t) => {
+    const fns = [
+      'fail() { echo "refused"; exit 1; }',
+      shellFunction(releaseSh, "release_tag_pushed_at_head"),
+      shellFunction(releaseSh, "assert_up_to_date_with_origin"),
+    ].join("\n");
+    const script = `${fns}
+set -e
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+ROOT=$(mktemp -d)
+trap 'rm -rf "$ROOT"' EXIT
+git init -q --bare -b main "$ROOT/origin.git"
+git clone -q "$ROOT/origin.git" "$ROOT/work" 2>/dev/null
+git clone -q "$ROOT/origin.git" "$ROOT/other" 2>/dev/null
+cd "$ROOT/work"
+git checkout -q -b main 2>/dev/null || true
+git commit -q --allow-empty -m one
+git push -q origin main
+report() {
+  if release_tag_pushed_at_head; then echo "$1 pushed=yes"; else echo "$1 pushed=no"; fi
+  if (assert_up_to_date_with_origin >/dev/null); then echo "$1 check=ok"; else echo "$1 check=refused"; fi
+}
+VERSION=1.0.0
+report fresh
+git tag -a v1.0.0 -m v1.0.0
+report tag-local-only
+git push -q origin main --follow-tags
+(cd "$ROOT/other" && git pull -q origin main && git commit -q --allow-empty -m two && git push -q origin main)
+report resume-origin-moved-on
+VERSION=1.0.1
+report next-release-behind
+git pull -q --ff-only origin main
+git commit -q --allow-empty -m three
+git tag -a v2.0.0 -m v2.0.0
+git push -q origin refs/tags/v2.0.0
+VERSION=2.0.0
+report tag-pushed-commit-not-on-main
+`;
+    const out = runBash(script);
+    if (out === null) return t.skip("no bash on PATH");
+    assert.deepEqual(
+      out.split(/\r?\n/).filter((l) => l !== ""),
+      [
+        "fresh pushed=no",
+        "fresh check=ok",
+        // Tagged locally, not pushed: an ordinary run, HEAD contains origin/main.
+        "tag-local-only pushed=no",
+        "tag-local-only check=ok",
+        // The resume: tag on origin at HEAD, origin/main moved on past it.
+        "resume-origin-moved-on pushed=yes",
+        "resume-origin-moved-on check=ok",
+        // No such tag: origin/main moved on, so HEAD is behind -- refused.
+        "next-release-behind pushed=no",
+        "next-release-behind check=refused",
+        // Tag on origin at HEAD, but the commit never reached origin/main.
+        "tag-pushed-commit-not-on-main pushed=yes",
+        "tag-pushed-commit-not-on-main check=refused",
+      ],
+    );
+  });
+});
+
 describe("release.sh mcp-publisher pin", () => {
   const releaseSh = readFileSync(resolve(repoRoot, "release.sh"), "utf-8");
 
