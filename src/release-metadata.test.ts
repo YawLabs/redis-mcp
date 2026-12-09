@@ -189,7 +189,7 @@ describe("release.sh MCP Registry calls", () => {
     assert.ok(releaseSh.indexOf("resolve_registry_auth() {") < preflight, "called before it is defined");
     assert.ok(preflight < releaseSh.indexOf('step 1 "Lint"'), "resolved after step 1");
     assert.match(releaseSh, /if ! registry_token_accepted "\$MCP_REGISTRY_LOGIN_TOKEN"; then/);
-    assert.match(releaseSh, /^ {4}ghp_\*\) return 0 ;;$/m);
+    assert.match(releaseSh, /^ {2}\[\[ "\$1" =~ \^ghp_\[A-Za-z0-9\]\+\$ \]\]$/m);
     // Re-resolved at step 7 (house rule: re-read at each step boundary).
     const step7 = releaseSh.indexOf('step 7 "Publish to MCP Registry"');
     assert.ok(releaseSh.indexOf("\n  resolve_registry_auth\n", step7) > step7, "step 7 does not re-resolve");
@@ -201,6 +201,32 @@ describe("release.sh MCP Registry calls", () => {
     const logins = [...releaseSh.matchAll(/"\$MP" login github[^\n]*/g)].map((m) => m[0]);
     assert.equal(logins.length, 2);
     for (const login of logins) assert.match(login, /login github -token "\$MCP_REGISTRY_LOGIN_TOKEN"/);
+  });
+
+  it("registry_token_accepted takes only a whole classic PAT, run in bash", (t) => {
+    // A ghp_* glob also passed a bare "ghp_" and a token with a trailing CR
+    // (an export line in a CRLF ~/.bash_profile): both cleared pre-flight and
+    // then failed at login, after npm and the GitHub release had shipped.
+    const realShaped = `ghp_${"A1b2C3d4E5f6G7h8I9j0".repeat(2)}`;
+    const cases: Array<[string, string, "accept" | "reject"]> = [
+      ["a real-shaped classic PAT", realShaped, "accept"],
+      ["a bare ghp_", "ghp_", "reject"],
+      ["a classic PAT with a trailing CR", `${realShaped}\r`, "reject"],
+      ["a classic PAT with a trailing space", `${realShaped} `, "reject"],
+      ["a gho_ OAuth token", `gho_${realShaped.slice(4)}`, "reject"],
+      ["a fine-grained github_pat_ token", `github_pat_${realShaped.slice(4)}`, "reject"],
+      ["an empty value", "", "reject"],
+    ];
+    const calls = cases.map(
+      ([, token]) => `if registry_token_accepted ${bashQuote(token)}; then echo accept; else echo reject; fi`,
+    );
+    const out = runBash([shellFunction(releaseSh, "registry_token_accepted"), ...calls].join("\n"));
+    if (out === null) return t.skip("no bash on PATH");
+    const lines = out.split(/\r?\n/).filter((l) => l !== "");
+    assert.equal(lines.length, cases.length);
+    cases.forEach(([label, , want], i) => {
+      assert.equal(lines[i], want, label);
+    });
   });
 
   // The first mcp_bounded call sets the limit up; a flag inherited from the
