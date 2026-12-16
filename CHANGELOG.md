@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.1] — 2026-12-16
+
 ### Changed
 - `release.sh` passes the token to `mcp-publisher login github` in the `MCP_GITHUB_TOKEN` environment variable instead of on the command line (`-token`), so the PAT no longer appears in the process list during the login. Both logins, the first one and the session refresh between publish retries, use it. Release tooling only.
 - **The oam floor moves from 0.22.0 to 0.25.0, so the `redis-mcp` launcher no longer runs the server on an older oam**, 0.23.0 and 0.24.0 included. 0.25.0 is the latest oam release, and the one this server is now verified on. oam 0.25.0 is a package-manager release: its changes sit in the `oam add`/`install`/`update`/`remove` commands and the `.npmrc` handling, none of which this server calls, so the `oam run` / `oam compile` / `oam check` paths are unchanged and nothing in the server needed updating for it. Verified on the installed `oam 0.25.0` through the launcher against the local RESP stub: a full MCP handshake listing all 7 tools, `redis_command PING` answering `PONG`, with the startup banner reading `on oam 0.25.0`, in-process under `oam run`, through discovery, and under `REDIS_MCP_SANDBOX=1`; the suite's `rediss://` cases also ran under the real oam 0.25.0. `@yawlabs/mcp-compliance` 0.21.5 grades the launcher A (99%) on Node and on oam 0.25.0. **If the launcher finds only an oam older than 0.25.0, it falls back to Node under the default `REDIS_MCP_RUNTIME=auto`, and exits with an error under `REDIS_MCP_RUNTIME=oam`.** Run `oam self-update`, or set `REDIS_MCP_RUNTIME=node` to make the choice explicit.
