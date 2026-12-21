@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.2] — 2026-12-21
+
 ### Changed
 - **The oam floor moves from 0.25.0 to 0.27.0, so the `redis-mcp` launcher no longer runs the server on an older oam**, 0.25.0 and 0.26.x included (`OAM_MIN` is `[0, 27, 0]`; README and the launcher tests follow). What 0.27.0 changes is outside this launcher's path: per-invocation lifecycle-script trust for `oam install`, new hostable node flags (`--enable-source-maps`, `--process-timeout`, `--pending-deprecation`), `process.execArgv` in argv order, `child.unref()`/`ref()`, POSIX `detached` setsid, `windowsVerbatimArguments` on non-shell Windows spawns, a capped bytecode cache, and cheaper `Hash#update` / `new URL()` / resolver lookups. Verified on the installed oam 0.27.0 (aarch64-pc-windows-msvc): `oam run dist/index.js` completed the MCP handshake listing all 7 tools, and `oam check` left the working directory clean. Under `REDIS_MCP_RUNTIME=auto` a below-floor oam falls back to Node; under `REDIS_MCP_RUNTIME=oam` it exits with an error naming the floor. Run `oam self-update`.
 - **The Yaw MCP floor moves from 1.2.10 to 1.2.11** (`YAW_MCP_MIN`, the README's "Tested with Yaw MCP 1.2.11 or newer"). 1.2.11 still pins `@yawlabs/mcp-compliance` 0.21.5 exactly, so the devDependency and `YAW_MCP_COMPLIANCE_RANGE` are unchanged. 1.2.11's changes are the gateway's own oam launch surface (its oam floor to 0.27.0, `--pending-deprecation` / `--process-timeout` hostable flags, the Windows `npx` rewrite gated on the host oam version): nothing server-side changes. All 7 tools still carry accurate `readOnlyHint` / `destructiveHint` as recorded at 1.2.10.
