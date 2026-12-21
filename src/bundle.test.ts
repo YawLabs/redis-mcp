@@ -1,15 +1,38 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { describe, it } from "node:test";
+import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
+import * as tsAst from "typescript/ast";
+import { API as TsApi } from "typescript/sync";
 
 // Resolve via import.meta.url so this works regardless of process.cwd(). The
 // compiled file lives in dist/, one level below the repo root, exactly like
 // release-metadata.test.ts.
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BUNDLE = resolve(REPO_ROOT, "dist", "index.js");
+
+// TypeScript 7 no longer exposes the classic in-process compiler API: the
+// `typescript` root export is a version stub, and parsing moved to a worker
+// reached through `typescript/sync` (AST node handles are proxies walked with
+// `typescript/ast`'s `getChildren`). One API session is opened for the whole
+// test file and closed in `after`, so the calls below share the one worker
+// start.
+const tsApi = new TsApi({ cwd: REPO_ROOT });
+after(() => tsApi.close());
+
+/** 1-based line and column for a UTF-16 offset in `source`. */
+function lineCol(source: string, offset: number): { line: number; column: number } {
+  let line = 1;
+  let lastNewline = -1;
+  for (let i = 0; i < offset; i++) {
+    if (source.charCodeAt(i) === 10) {
+      line++;
+      lastNewline = i;
+    }
+  }
+  return { line, column: offset - lastNewline };
+}
 
 /**
  * Every top-level `await` in `source`, as "line:col: text". Top-level means not
@@ -22,19 +45,24 @@ const BUNDLE = resolve(REPO_ROOT, "dist", "index.js");
  * line-shaped pattern separates from those.
  */
 function topLevelAwaits(source: string, fileName = "index.js"): string[] {
-  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const retained = tsApi.createSourceFile(fileName, source, { scriptKind: tsAst.ScriptKind.JS });
   const found: string[] = [];
-  const visit = (node: ts.Node): void => {
+  const visit = (node: tsAst.Node): void => {
     // A function boundary ends top level: an await below it is an ordinary one.
-    if (ts.isFunctionLike(node)) return;
-    const isAwait = ts.isAwaitExpression(node) || (ts.isForOfStatement(node) && node.awaitModifier !== undefined);
+    if (tsAst.isFunctionLike(node)) return;
+    const isAwait =
+      tsAst.isAwaitExpression(node) || (tsAst.isForOfStatement(node) && node.awaitModifier !== undefined);
     if (isAwait) {
-      const { line, character } = file.getLineAndCharacterOfPosition(node.getStart(file));
-      found.push(`${line + 1}:${character + 1}: ${node.getText(file).slice(0, 120)}`);
+      const { line, column } = lineCol(source, node.getStart(retained.sourceFile));
+      found.push(`${line}:${column}: ${node.getText(retained.sourceFile).slice(0, 120)}`);
     }
-    ts.forEachChild(node, visit);
+    for (const child of tsAst.getChildren(node)) visit(child);
   };
-  visit(file);
+  try {
+    visit(retained.sourceFile);
+  } finally {
+    retained.dispose();
+  }
   return found;
 }
 
