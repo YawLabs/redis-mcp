@@ -50,8 +50,7 @@ function topLevelAwaits(source: string, fileName = "index.js"): string[] {
   const visit = (node: tsAst.Node): void => {
     // A function boundary ends top level: an await below it is an ordinary one.
     if (tsAst.isFunctionLike(node)) return;
-    const isAwait =
-      tsAst.isAwaitExpression(node) || (tsAst.isForOfStatement(node) && node.awaitModifier !== undefined);
+    const isAwait = tsAst.isAwaitExpression(node) || (tsAst.isForOfStatement(node) && node.awaitModifier !== undefined);
     if (isAwait) {
       const { line, column } = lineCol(source, node.getStart(retained.sourceFile));
       found.push(`${line}:${column}: ${node.getText(retained.sourceFile).slice(0, 120)}`);
