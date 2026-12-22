@@ -9,12 +9,12 @@
     "id": "1257730641"
   },
   "websiteUrl": "https://yaw.sh/mcp-servers/redis-mcp/",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@yawlabs/redis-mcp",
-      "version": "0.6.2",
+      "version": "0.6.3",
       "transport": {
         "type": "stdio"
       }
