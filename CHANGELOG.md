@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.4] — 2026-12-23
+
 ### Changed
 - **The oam floor is now 0.29.0** (`OAM_MIN` in `bin/redis-mcp.mjs`), the latest
   oam release; the README's floor claims and the launcher tests follow. 0.29.0
